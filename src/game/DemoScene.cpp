@@ -1036,7 +1036,8 @@ void DemoScene::OnEnter()
         worldW_,
         worldH_,
         64,
-        obstacles_
+        obstacles_,
+        28
     );
 
     SDL_Log(

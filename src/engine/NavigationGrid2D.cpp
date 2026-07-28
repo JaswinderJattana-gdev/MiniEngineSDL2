@@ -34,7 +34,8 @@ void NavigationGrid2D::Build(
     int worldW,
     int worldH,
     int cellSize,
-    const std::vector<SDL_Rect>& obstacles
+    const std::vector<SDL_Rect>& obstacles,
+    int agentClearance
 )
 {
     Clear();
@@ -45,6 +46,7 @@ void NavigationGrid2D::Build(
     worldW_ = worldW;
     worldH_ = worldH;
     cellSize_ = cellSize;
+    agentClearance_ = std::max(0, agentClearance);
 
     columns_ = (worldW_ + cellSize_ - 1) / cellSize_;
     rows_ = (worldH_ + cellSize_ - 1) / cellSize_;
@@ -74,6 +76,7 @@ void NavigationGrid2D::Clear()
     columns_ = 0;
     rows_ = 0;
     walkable_.clear();
+    agentClearance_ = 0;
 }
 
 bool NavigationGrid2D::IsBuilt() const
@@ -449,7 +452,6 @@ bool NavigationGrid2D::CellOverlapsObstacle(
         cellSize_
     };
 
-    // Clamp cells on the far world edges to the actual world size.
     if (cellRect.x + cellRect.w > worldW_)
         cellRect.w = worldW_ - cellRect.x;
 
@@ -458,8 +460,20 @@ bool NavigationGrid2D::CellOverlapsObstacle(
 
     for (const SDL_Rect& obstacle : obstacles)
     {
-        if (SDL_HasIntersection(&cellRect, &obstacle))
+        SDL_Rect expandedObstacle{
+            obstacle.x - agentClearance_,
+            obstacle.y - agentClearance_,
+            obstacle.w + agentClearance_ * 2,
+            obstacle.h + agentClearance_ * 2
+        };
+
+        if (SDL_HasIntersection(
+            &cellRect,
+            &expandedObstacle
+        ))
+        {
             return true;
+        }
     }
 
     return false;

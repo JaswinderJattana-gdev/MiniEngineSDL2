@@ -14,7 +14,8 @@ public:
         int worldW,
         int worldH,
         int cellSize,
-        const std::vector<SDL_Rect>& obstacles
+        const std::vector<SDL_Rect>& obstacles,
+        int agentClearance_ = 0
     );
 
     void Clear();
@@ -60,4 +61,6 @@ private:
 
     // 1 = walkable, 0 = blocked
     std::vector<unsigned char> walkable_;
+
+    int agentClearance_ = 0;
 };
