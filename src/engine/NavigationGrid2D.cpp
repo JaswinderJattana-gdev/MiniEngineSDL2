@@ -23,10 +23,17 @@ namespace
 
     double Heuristic(int ax, int ay, int bx, int by)
     {
-        // Manhattan distance is suitable for four-direction movement.
-        return static_cast<double>(
-            std::abs(ax - bx) + std::abs(ay - by)
-            );
+        const int dx = std::abs(ax - bx);
+        const int dy = std::abs(ay - by);
+
+        constexpr double straightCost = 1.0;
+        constexpr double diagonalCost = 1.41421356237;
+
+        const int diagonalSteps = std::min(dx, dy);
+        const int straightSteps = std::max(dx, dy) - diagonalSteps;
+
+        return diagonalSteps * diagonalCost +
+            straightSteps * straightCost;
     }
 }
 
@@ -300,12 +307,17 @@ std::vector<Vec2> NavigationGrid2D::FindPath(
         )
         });
 
-    constexpr int directions[4][2] =
+    constexpr int directions[8][2] =
     {
         { 1, 0 },
         { -1, 0 },
         { 0, 1 },
-        { 0, -1 }
+        { 0, -1 },
+
+        { 1, 1 },
+        { 1, -1 },
+        { -1, 1 },
+        { -1, -1 }
     };
 
     bool found = false;
@@ -342,13 +354,45 @@ std::vector<Vec2> NavigationGrid2D::FindPath(
             if (!IsCellWalkable(nextX, nextY))
                 continue;
 
+            const bool isDiagonal =
+                direction[0] != 0 &&
+                direction[1] != 0;
+
+            if (isDiagonal)
+            {
+                const int sideCellX =
+                    currentCell.x + direction[0];
+
+                const int sideCellY =
+                    currentCell.y;
+
+                const int verticalCellX =
+                    currentCell.x;
+
+                const int verticalCellY =
+                    currentCell.y + direction[1];
+
+                // Both neighbouring side cells must be open.
+                // This prevents paths from cutting through corners.
+                if (!IsCellWalkable(sideCellX, sideCellY) ||
+                    !IsCellWalkable(verticalCellX, verticalCellY))
+                {
+                    continue;
+                }
+            }
+
             const int nextIndex = CellIndex(nextX, nextY);
 
             if (closed[nextIndex] != 0)
                 continue;
 
+            const double movementCost =
+                isDiagonal
+                ? 1.41421356237
+                : 1.0;
+
             const double tentativeG =
-                gScore[currentIndex] + 1.0;
+                gScore[currentIndex] + movementCost;
 
             if (tentativeG >= gScore[nextIndex])
                 continue;
