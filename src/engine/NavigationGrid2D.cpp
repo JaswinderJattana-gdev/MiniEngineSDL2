@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <queue>
+#include <cstddef>
 
 namespace
 {
@@ -20,6 +21,17 @@ namespace
             return a.fScore > b.fScore;
         }
     };
+
+    int DirectionSign(int value)
+    {
+        if (value > 0)
+            return 1;
+
+        if (value < 0)
+            return -1;
+
+        return 0;
+    }
 
     double Heuristic(int ax, int ay, int bx, int by)
     {
@@ -440,12 +452,81 @@ std::vector<Vec2> NavigationGrid2D::FindPath(
         reversedIndices.end()
     );
 
-    result.reserve(reversedIndices.size());
+    if (reversedIndices.empty())
+        return result;
+
+    // Convert the reconstructed path to grid cells first.
+    std::vector<SDL_Point> pathCells;
+    pathCells.reserve(reversedIndices.size());
 
     for (const int index : reversedIndices)
     {
-        const SDL_Point cell = CellFromIndex(index);
+        pathCells.push_back(
+            CellFromIndex(index)
+        );
+    }
 
+    // A path with one or two cells cannot be simplified further.
+    if (pathCells.size() <= 2)
+    {
+        result.reserve(pathCells.size());
+
+        for (const SDL_Point& cell : pathCells)
+        {
+            result.push_back(
+                CellToWorldCenter(cell.x, cell.y)
+            );
+        }
+
+        return result;
+    }
+
+    // Keep the starting cell.
+    std::vector<SDL_Point> simplifiedCells;
+    simplifiedCells.reserve(pathCells.size());
+    simplifiedCells.push_back(pathCells.front());
+
+    // Track the direction of the first path segment.
+    int previousDirX = DirectionSign(
+        pathCells[1].x - pathCells[0].x
+    );
+
+    int previousDirY = DirectionSign(
+        pathCells[1].y - pathCells[0].y
+    );
+
+    // Keep only cells where the path changes direction.
+    for (std::size_t i = 2; i < pathCells.size(); ++i)
+    {
+        const int currentDirX = DirectionSign(
+            pathCells[i].x - pathCells[i - 1].x
+        );
+
+        const int currentDirY = DirectionSign(
+            pathCells[i].y - pathCells[i - 1].y
+        );
+
+        if (currentDirX != previousDirX ||
+            currentDirY != previousDirY)
+        {
+            // The previous cell is the turning point.
+            simplifiedCells.push_back(
+                pathCells[i - 1]
+            );
+
+            previousDirX = currentDirX;
+            previousDirY = currentDirY;
+        }
+    }
+
+    // Always preserve the final goal cell.
+    simplifiedCells.push_back(pathCells.back());
+
+    // Convert simplified cells to world-space centres.
+    result.reserve(simplifiedCells.size());
+
+    for (const SDL_Point& cell : simplifiedCells)
+    {
         result.push_back(
             CellToWorldCenter(cell.x, cell.y)
         );
