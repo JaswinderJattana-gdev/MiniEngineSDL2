@@ -230,6 +230,26 @@ public:
                 continue;
             }
 
+            // Look ahead through the cached path and skip any intermediate waypoints that are directly reachable.
+            std::size_t furthestVisibleIndex = e.pathIndex;
+
+            for (std::size_t i = e.pathIndex + 1;
+                i < e.path.size();
+                ++i)
+            {
+                if (!navigationGrid.HasLineOfSight(
+                    center,
+                    e.path[i]
+                ))
+                {
+                    break;
+                }
+
+                furthestVisibleIndex = i;
+            }
+
+            e.pathIndex = furthestVisibleIndex;
+
             Vec2 waypoint = e.path[e.pathIndex];
             Vec2 toWaypoint = waypoint - center;
 

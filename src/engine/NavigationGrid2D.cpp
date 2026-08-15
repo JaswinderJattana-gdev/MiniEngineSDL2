@@ -535,6 +535,81 @@ std::vector<Vec2> NavigationGrid2D::FindPath(
     return result;
 }
 
+bool NavigationGrid2D::HasLineOfSight(
+    const Vec2& startWorld,
+    const Vec2& endWorld
+) const
+{
+    if (!IsBuilt())
+        return false;
+
+    const SDL_Point start =
+        WorldToCell(startWorld);
+
+    const SDL_Point end =
+        WorldToCell(endWorld);
+
+    if (!IsCellWalkable(start.x, start.y) ||
+        !IsCellWalkable(end.x, end.y))
+    {
+        return false;
+    }
+
+    // Bresenham-style traversal through grid cells.
+    int x = start.x;
+    int y = start.y;
+
+    const int dx = std::abs(end.x - start.x);
+    const int dy = std::abs(end.y - start.y);
+
+    const int stepX =
+        (start.x < end.x) ? 1 : -1;
+
+    const int stepY =
+        (start.y < end.y) ? 1 : -1;
+
+    int error = dx - dy;
+
+    while (true)
+    {
+        if (!IsCellWalkable(x, y))
+            return false;
+
+        if (x == end.x && y == end.y)
+            break;
+
+        const int previousX = x;
+        const int previousY = y;
+
+        const int error2 = error * 2;
+
+        if (error2 > -dy)
+        {
+            error -= dy;
+            x += stepX;
+        }
+
+        if (error2 < dx)
+        {
+            error += dx;
+            y += stepY;
+        }
+
+        // If we moved diagonally, make sure we are not
+        // cutting between two blocked neighbouring cells.
+        if (x != previousX && y != previousY)
+        {
+            if (!IsCellWalkable(x, previousY) ||
+                !IsCellWalkable(previousX, y))
+            {
+                return false;
+            }
+        }
+    }
+
+    return true;
+}
+
 bool NavigationGrid2D::IsCellInside(
     int cellX,
     int cellY

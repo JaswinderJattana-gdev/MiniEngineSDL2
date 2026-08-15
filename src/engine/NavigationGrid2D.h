@@ -41,6 +41,11 @@ public:
         Renderer& renderer,
         const Camera2D& camera
     ) const;
+
+    bool HasLineOfSight(
+        const Vec2& startWorld,
+        const Vec2& endWorld
+    ) const;
 private:
     bool IsCellInside(int cellX, int cellY) const;
     int CellIndex(int cellX, int cellY) const;
