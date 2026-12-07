@@ -25,6 +25,9 @@ void Input::BeginFrame()
 
 void Input::ProcessEvent(const SDL_Event& e)
 {
+    if (e.type == SDL_TEXTINPUT) text_ += e.text.text;
+    if (e.type == SDL_KEYDOWN && e.key.keysym.scancode == SDL_SCANCODE_BACKSPACE) ++backspaces_;
+    if (e.type == SDL_MOUSEWHEEL) wheel_ += (e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -e.wheel.y : e.wheel.y);
     if (e.type == SDL_QUIT)
     {
         quitRequested_ = true;

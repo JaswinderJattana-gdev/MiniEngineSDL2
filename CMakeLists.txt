@@ -73,15 +73,20 @@ add_executable(MiniEngineSDL2
     src/engine/TimerManager2D.h
     src/engine/TimerManager2D.cpp
 
+    src/engine/PropArt.h
+
     src/engine/math/Vec2.h
 
     src/game/MenuScene.cpp
     src/game/MenuScene.h
+    src/game/EditorScene.cpp
+    src/game/EditorScene.h
     src/game/DemoScene.cpp
     src/game/DemoScene.h
     src/game/PauseScene.cpp
     src/game/PauseScene.h
     src/game/GamePaths.h
+    src/game/WallArt.h
 
  "src/engine/HealthSystem2D.h" "src/engine/HealthSystem2D.cpp" "src/engine/EnemySystem2D.h" "src/engine/EnemySystem2D.cpp" "src/game/GamePaths.h" "src/engine/TimerManager2D.h" "src/engine/TimerManager2D.cpp" "src/engine/Entity2D.h" "src/engine/Entity2D.cpp" "src/engine/NavigationGrid2D.h" "src/engine/NavigationGrid2D.cpp")
 

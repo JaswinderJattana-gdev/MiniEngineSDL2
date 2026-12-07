@@ -15,6 +15,7 @@ namespace LevelIO
         out << "WORLD " << level.worldW << " " << level.worldH << "\n";
         out << "PLAYER_SPAWN " << level.playerSpawn.x << " " << level.playerSpawn.y << "\n";
 
+        if (level.exitZone.w > 0) out << "EXIT " << level.exitZone.x << " " << level.exitZone.y << " " << level.exitZone.w << " " << level.exitZone.h << "\n";
         for (const auto& o : level.obstacles)
         {
             out << "OBSTACLE "
@@ -31,7 +32,7 @@ namespace LevelIO
                 << e.rect.y << " "
                 << e.rect.w << " "
                 << e.rect.h << " "
-                << e.hp << "\n";
+                << e.hp << " " << e.patrol.x << " " << e.patrol.y << " " << e.patrol.w << " " << e.patrol.h << "\n";
         }
 
         for (const auto& d : level.destructibles)
@@ -72,6 +73,7 @@ namespace LevelIO
             {
                 iss >> loaded.playerSpawn.x >> loaded.playerSpawn.y;
             }
+            else if (tag == "EXIT") { iss >> loaded.exitZone.x >> loaded.exitZone.y >> loaded.exitZone.w >> loaded.exitZone.h; }
             else if (tag == "OBSTACLE")
             {
                 SDL_Rect r{};
@@ -83,6 +85,7 @@ namespace LevelIO
             {
                 LevelObjectData e{};
                 iss >> e.rect.x >> e.rect.y >> e.rect.w >> e.rect.h >> e.hp;
+                if (!(iss >> e.patrol.x >> e.patrol.y >> e.patrol.w >> e.patrol.h) || e.patrol.w < e.rect.w || e.patrol.h < e.rect.h) e.patrol=DefaultPatrol(e.rect);
                 loaded.enemies.push_back(e);
             }
             else if (tag == "DESTRUCTIBLE")

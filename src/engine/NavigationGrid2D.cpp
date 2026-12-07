@@ -75,10 +75,21 @@ void NavigationGrid2D::Build(
         static_cast<unsigned char>(1)
     );
 
+    occupied_.assign(walkable_.size(), 0);
+
     for (int y = 0; y < rows_; ++y)
     {
         for (int x = 0; x < columns_; ++x)
         {
+            const SDL_Rect cell{x * cellSize_, y * cellSize_, cellSize_, cellSize_};
+            for (const auto& obstacle : obstacles)
+            {
+                if (SDL_HasIntersection(&cell, &obstacle))
+                {
+                    occupied_[CellIndex(x, y)] = 1;
+                    break;
+                }
+            }
             if (CellOverlapsObstacle(x, y, obstacles))
             {
                 walkable_[CellIndex(x, y)] = 0;
@@ -95,6 +106,7 @@ void NavigationGrid2D::Clear()
     columns_ = 0;
     rows_ = 0;
     walkable_.clear();
+    occupied_.clear();
     agentClearance_ = 0;
 }
 
@@ -171,7 +183,8 @@ void NavigationGrid2D::DebugRender(
             SDL_Rect screenRect =
                 camera.WorldToScreenRect(worldRect);
 
-            if (IsCellWalkable(x, y))
+            // Display physical occupancy, not agent clearance.
+            if (!occupied_[CellIndex(x, y)])
             {
                 SDL_SetRenderDrawColor(
                     rawRenderer,
@@ -262,8 +275,19 @@ std::vector<Vec2> NavigationGrid2D::FindPath(
     if (!IsBuilt())
         return result;
 
-    const SDL_Point startCell = WorldToCell(startWorld);
-    const SDL_Point goalCell = WorldToCell(goalWorld);
+    auto nearest = [&](SDL_Point p) {
+        if(IsCellWalkable(p.x,p.y)) return p;
+        for(int radius=1;radius<=6;++radius){
+            SDL_Point best{-1,-1}; int bestDist=999999;
+            for(int dy=-radius;dy<=radius;++dy) for(int dx=-radius;dx<=radius;++dx){
+                if(IsCellWalkable(p.x+dx,p.y+dy)&&dx*dx+dy*dy<bestDist){best={p.x+dx,p.y+dy};bestDist=dx*dx+dy*dy;}
+            }
+            if(best.x>=0)return best;
+        }
+        return p;
+    };
+    const SDL_Point startCell = nearest(WorldToCell(startWorld));
+    const SDL_Point goalCell = nearest(WorldToCell(goalWorld));
 
     if (!IsCellWalkable(startCell.x, startCell.y) ||
         !IsCellWalkable(goalCell.x, goalCell.y))
@@ -645,36 +669,11 @@ bool NavigationGrid2D::CellOverlapsObstacle(
     const std::vector<SDL_Rect>& obstacles
 ) const
 {
-    SDL_Rect cellRect{
-        cellX * cellSize_,
-        cellY * cellSize_,
-        cellSize_,
-        cellSize_
-    };
-
-    if (cellRect.x + cellRect.w > worldW_)
-        cellRect.w = worldW_ - cellRect.x;
-
-    if (cellRect.y + cellRect.h > worldH_)
-        cellRect.h = worldH_ - cellRect.y;
-
-    for (const SDL_Rect& obstacle : obstacles)
-    {
-        SDL_Rect expandedObstacle{
-            obstacle.x - agentClearance_,
-            obstacle.y - agentClearance_,
-            obstacle.w + agentClearance_ * 2,
-            obstacle.h + agentClearance_ * 2
-        };
-
-        if (SDL_HasIntersection(
-            &cellRect,
-            &expandedObstacle
-        ))
-        {
-            return true;
-        }
-    }
-
+    // Test the actual agent footprint at the cell centre, not the entire cell plus padding.
+    const int cx = cellX * cellSize_ + cellSize_ / 2;
+    const int cy = cellY * cellSize_ + cellSize_ / 2;
+    SDL_Rect footprint{cx-agentClearance_,cy-agentClearance_,std::max(1,2*agentClearance_),std::max(1,2*agentClearance_)};
+    if(footprint.x<0 || footprint.y<0 || footprint.x+footprint.w>worldW_ || footprint.y+footprint.h>worldH_) return true;
+    for(const auto& obstacle:obstacles) if(SDL_HasIntersection(&footprint,&obstacle)) return true;
     return false;
 }

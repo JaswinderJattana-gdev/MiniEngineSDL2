@@ -1,5 +1,6 @@
 #pragma once
 #include <vector>
+#include "PropArt.h"
 #include <algorithm>
 #include <SDL.h>
 #include <cmath>
@@ -25,6 +26,9 @@ public:
         std::size_t pathIndex = 0;
 
         double pathRecalculateTimer = 0.0;
+        SDL_Rect patrol{};
+        bool attacking = true;
+        int patrolCursor = 0;
     };
 
     void Clear()
@@ -33,9 +37,11 @@ public:
         ids_.Reset();
     }
 
-    void AddEnemy(const SDL_Rect& rect, int hp = 1)
+    void AddEnemy(const SDL_Rect& rect, int hp = 1, SDL_Rect patrol = {})
     {
         Enemy e;
+        e.patrol=patrol;
+        e.attacking = patrol.w <= 0 || patrol.h <= 0;
         e.entity.position = Vec2{ static_cast<double>(rect.x), static_cast<double>(rect.y) };
         e.entity.id = ids_.Next();
         e.entity.velocity = Vec2{ 0.0, 0.0 };
@@ -59,6 +65,8 @@ public:
         obstacles_ = obstacles;
     }
 
+    void DebugPatrol(Renderer& renderer,const Camera2D& cam) const { for(const auto& e:enemies_) if(e.patrol.w>0 && !e.health.IsDead()){auto r=cam.WorldToScreenRect(e.patrol);renderer.SetDrawColor(240,170,60,255);renderer.DrawRect(r.x,r.y,r.w,r.h);} }
+
     void Render(Renderer& renderer, const Camera2D& cam) const
     {
         for (const auto& e : enemies_)
@@ -68,10 +76,8 @@ public:
 
             SDL_Rect r = cam.WorldToScreenRect(e.entity.bounds);
 
-            // Enemy body
-            renderer.SetDrawColor(120, 60, 200, 255);
-            renderer.FillRect(r.x, r.y, r.w, r.h);
-
+            r=PropArt::enemyVisual(r,e.health.maxHp);
+            PropArt::enemy(renderer.Raw(),r);
             // HP bar background
             renderer.SetDrawColor(40, 40, 40, 255);
             renderer.FillRect(r.x, r.y - 8, r.w, 4);
@@ -188,7 +194,7 @@ public:
     )
     {
         constexpr double pathRecalculateInterval = 0.5;
-        constexpr double waypointReachDistance = 10.0;
+        constexpr double waypointReachDistance = 3.0;
 
         for (auto& e : enemies_)
         {
@@ -205,12 +211,39 @@ public:
                     e.entity.bounds.h * 0.5
             };
 
+            Vec2 destination = target;
+            if (e.patrol.w > 0) {
+                auto inside = [&](Vec2 p) { return p.x >= e.patrol.x && p.x < e.patrol.x+e.patrol.w && p.y >= e.patrol.y && p.y < e.patrol.y+e.patrol.h; };
+                bool attack = e.attacking || inside(target);
+                if (attack != e.attacking) { e.pathRecalculateTimer=0; e.path.clear(); }
+                e.attacking=attack;
+                if (!attack && e.pathRecalculateTimer <= 0) {
+                    // Choose reachable patrol destinations, rejecting paths outside the zone.
+                    e.path.clear(); e.pathIndex=0;
+                    int cell=navigationGrid.CellSize();
+                    if(cell>0) {
+                        int cols=std::max(1,e.patrol.w/cell), rows=std::max(1,e.patrol.h/cell);
+                        for(int attempt=0;attempt<24;++attempt) {
+                            int n=(e.patrolCursor++ * 37) % (cols*rows);
+                            Vec2 goal{double(e.patrol.x+(n%cols)*cell+cell/2),double(e.patrol.y+(n/cols)*cell+cell/2)};
+                            if((goal-center).Length()<20 || !inside(goal)) continue;
+                            auto c=navigationGrid.WorldToCell(goal);
+                            if(!navigationGrid.IsCellWalkable(c.x,c.y)) continue;
+                            auto path=navigationGrid.FindPath(center,goal);
+                            if(path.empty() || !inside(path.back())) continue;
+                            if(inside(center) && !std::all_of(path.begin(),path.end(),inside)) continue;
+                            e.path=std::move(path); e.pathIndex=e.path.size()>1?1:0; break;
+                        }
+                    }
+                    e.pathRecalculateTimer=e.path.empty()?0.5:30.0;
+                }
+            }
             // Recalculate periodically instead of running A* every frame.
-            if (e.pathRecalculateTimer <= 0.0)
+            if (e.pathRecalculateTimer <= 0.0 && (e.patrol.w<=0 || e.attacking))
             {
                 e.path = navigationGrid.FindPath(
                     center,
-                    target
+                    destination
                 );
 
                 // The first point is normally the enemy's current cell.
@@ -272,6 +305,7 @@ public:
                 )
             {
                 e.entity.velocity = Vec2{ 0.0, 0.0 };
+                if(e.patrol.w>0 && !e.attacking) e.pathRecalculateTimer=0;
                 continue;
             }
 
@@ -282,7 +316,7 @@ public:
             }
 
             e.entity.velocity =
-                toWaypoint.Normalized() * speed;
+                toWaypoint.Normalized() * (e.patrol.w>0 && !e.attacking ? speed*0.55 : speed);
         }
     }
 
@@ -344,7 +378,7 @@ public:
             if (e.health.IsDead())
                 continue;
 
-            if (!CanInteract(sourceEntity, e.entity))
+            if (!e.attacking || !CanInteract(sourceEntity, e.entity))
                 continue;
 
             if (SDL_HasIntersection(&sourceEntity.bounds, &e.entity.bounds))
@@ -386,12 +420,12 @@ public:
         return true;
     }
 
-    bool TryAddEnemy(const SDL_Rect& rect, int hp = 1, const std::vector<SDL_Rect>* obstacles = nullptr)
+    bool TryAddEnemy(const SDL_Rect& rect, int hp = 1, const std::vector<SDL_Rect>* obstacles = nullptr, SDL_Rect patrol = {})
     {
         if (!CanPlaceEnemy(rect, obstacles))
             return false;
 
-        AddEnemy(rect, hp);
+        AddEnemy(rect, hp, patrol);
         return true;
     }
 

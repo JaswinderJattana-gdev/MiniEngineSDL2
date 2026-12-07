@@ -1,6 +1,7 @@
 #pragma once
 #include <SDL.h>
 #include <vector>
+#include <string>
 
 class Input
 {
@@ -18,11 +19,17 @@ public:
     bool KeyReleased(SDL_Scancode sc) const;  // went up this frame
 
     SDL_Point MousePosition() const;
+    int ConsumeMouseWheel() const { int n = wheel_; wheel_ = 0; return n; }
 
+    std::string ConsumeText() const { auto s=text_; text_.clear(); return s; }
+    int ConsumeBackspaces() const { int n=backspaces_; backspaces_=0; return n; }
 private:
+    mutable std::string text_;
+    mutable int backspaces_=0;
     void RefreshKeyboardState();
 
 private:
+    mutable int wheel_ = 0;
     bool quitRequested_ = false;
     bool hasFocus_ = true;
 

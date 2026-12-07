@@ -1,5 +1,7 @@
 #pragma once
 #include <vector>
+#include <algorithm>
+#include "PropArt.h"
 #include <SDL.h>
 #include <cmath>
 
@@ -15,11 +17,14 @@ public:
     {
         Entity2D entity{};
         HealthComponent2D health{};
+        bool hasHeal=false;
     };
 
     void Clear()
     {
         targets_.clear();
+        heals_.clear();
+        crateCount_=0;
         ids_.Reset();
     }
 
@@ -35,6 +40,7 @@ public:
         t.entity.tag = EntityTag::Destructible;
         t.entity.layer = CollisionLayer2D::Destructible;
         t.entity.collisionMask = CollisionLayer2D::Bullet | CollisionLayer2D::World;
+        t.hasHeal = (crateCount_++ % 2 == 0);
         targets_.push_back(t);
     }
 
@@ -48,9 +54,12 @@ public:
                 continue;
 
             SDL_Rect r = cam.WorldToScreenRect(t.entity.bounds);
-            renderer.FillRect(r.x, r.y, r.w, r.h);
+            PropArt::crate(renderer.Raw(),r);
         }
     }
+
+    void RenderHeals(Renderer& renderer,const Camera2D& cam) const { for(const auto& a:heals_) PropArt::heal(renderer.Raw(),cam.WorldToScreenRect(a)); }
+    void CollectHeals(SDL_Rect feet,HealthComponent2D& health) { if(health.IsDead() || health.hp>=health.maxHp)return; for(auto it=heals_.begin();it!=heals_.end() && health.hp<health.maxHp;){if(SDL_HasIntersection(&feet,&*it)){health.Heal(25);it=heals_.erase(it);}else ++it;} }
 
     // Returns true if bullet rect hit any living target.
     // If so, the first hit target is marked dead.
@@ -93,6 +102,7 @@ public:
 
     void RemoveDead()
     {
+        for(const auto& t:targets_) if(t.health.IsDead() && t.hasHeal){auto a=t.entity.bounds;heals_.push_back({a.x+a.w/2-12,a.y+a.h/2-12,24,24});}
         targets_.erase(
             std::remove_if(targets_.begin(), targets_.end(),
                 [](const Target& t) { return t.health.IsDead(); }),
@@ -105,5 +115,7 @@ public:
 
 private:
     std::vector<Target> targets_;
+    std::vector<SDL_Rect> heals_;
+    unsigned crateCount_=0;
     EntityIdGenerator2D ids_;
 };

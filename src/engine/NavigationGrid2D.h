@@ -67,5 +67,6 @@ private:
     // 1 = walkable, 0 = blocked
     std::vector<unsigned char> walkable_;
 
+    std::vector<unsigned char> occupied_;
     int agentClearance_ = 0;
 };

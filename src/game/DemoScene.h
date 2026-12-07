@@ -27,7 +27,7 @@ class SceneManager;
 class DemoScene : public IScene
 {
 public:
-    DemoScene(SceneManager& scenes, const EngineContext& ctx);
+    DemoScene(SceneManager& scenes, const EngineContext& ctx, bool playtest = false);
 
     void OnEnter() override;
     void OnExit() override;
@@ -92,6 +92,9 @@ public:
     bool mechLowerClockwise_ = true;   // flip if lower rows rotate opposite direction
 
 private:
+    bool playtest_ = false;
+    SDL_Rect exitZone_{};
+    bool clearScreen_=false, clearMouseDown_=false;
     SceneManager& scenes_;
     const EngineContext& ctx_;
 

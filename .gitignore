@@ -19,3 +19,6 @@ cmake-build-*/
 # OS junk
 .DS_Store
 Thumbs.db
+
+# Asset archives
+/assets.zip

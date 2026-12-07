@@ -1,3 +1,5 @@
+#include "EditorUI.h"
+#include "WallArt.h"
 #include "DemoScene.h"
 #include "MenuScene.h"
 #include "PauseScene.h"
@@ -19,6 +21,7 @@
 #include "../engine/NavigationGrid2D.h"
 
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include <cmath>
 #include <string>
@@ -99,16 +102,18 @@ namespace
     }
 }
 
-DemoScene::DemoScene(SceneManager& scenes, const EngineContext& ctx)
-    : scenes_(scenes), ctx_(ctx)
+DemoScene::DemoScene(SceneManager& scenes, const EngineContext& ctx, bool playtest)
+    : playtest_(playtest), scenes_(scenes), ctx_(ctx)
 {}
 
 
 void DemoScene::Update(double dtSeconds, const Input& input, const EngineContext& ctx)
 {
+    if(playtest_ && clearScreen_){auto p=EditorUI::Mouse(ctx.renderer->Raw());bool down=(SDL_GetMouseState(nullptr,nullptr)&SDL_BUTTON(SDL_BUTTON_LEFT))!=0;bool click=down&&!clearMouseDown_;clearMouseDown_=down;int x=ctx.logicalW/2-130,y=ctx.logicalH/2;if(input.KeyPressed(SDL_SCANCODE_R)||(click&&EditorUI::Inside(p,{x,y,260,36}))){ResetDemo();return;}if(input.KeyPressed(SDL_SCANCODE_ESCAPE)||(click&&EditorUI::Inside(p,{x,y+46,260,36}))){scenes_.Pop();return;}return;}
     // ESC goes back to menu (engine keeps running)
     if (ctx.input && ctx.input->Pressed(input, Action::Back))
     {
+        if (playtest_) { scenes_.Pop(); return; }
         scenes_.Set(std::make_unique<MenuScene>(scenes_, ctx_));
         return;
     }
@@ -372,14 +377,16 @@ void DemoScene::Update(double dtSeconds, const Input& input, const EngineContext
     );
 
     targets_.RemoveDead();
+    targets_.CollectHeals(FeetRectWorld(),playerHealth_);
     enemies_.RemoveDead();
 
 	// Check win condition (all enemies dead)
-    if (!levelWon_ && enemies_.AllDead())
+    if (!levelWon_ && (!playtest_ || exitZone_.w<=0) && enemies_.AllDead())
     {
         levelWon_ = true;
     }
 
+    if(playtest_ && exitZone_.w>0){auto feet=FeetRectWorld();if(SDL_HasIntersection(&feet,&exitZone_)){clearScreen_=true;clearMouseDown_=(SDL_GetMouseState(nullptr,nullptr)&SDL_BUTTON(SDL_BUTTON_LEFT))!=0;}}
     // Camera follow (center player)
     camera_.SetViewSize(ctx.logicalW, ctx.logicalH);
 
@@ -415,7 +422,7 @@ void DemoScene::Update(double dtSeconds, const Input& input, const EngineContext
     {
         enemies_.SetVelocityAlongPath(
             navigationGrid_,
-            worldPos_,
+            Vec2{worldPos_.x + w_ * 0.5, worldPos_.y + h_ * 0.7},
             80.0,
             dtSeconds
         );
@@ -454,7 +461,7 @@ void DemoScene::Update(double dtSeconds, const Input& input, const EngineContext
 void DemoScene::Render(Renderer& renderer, const EngineContext& ctx)
 {
     (void)ctx;
-    renderer.Clear(245, 245, 245);
+    renderer.Clear(29,36,44);
 
     const int cell = 64;
     const int majorEvery = 5;
@@ -481,32 +488,53 @@ void DemoScene::Render(Renderer& renderer, const EngineContext& ctx)
     camForRender.SetPosition(cam);
 
     // Grid + world frame
-    WorldRender2D::DrawGrid(renderer, camForRender, viewW, viewH, cell, majorEvery);
+    {for(int y=-((int(cam.y)%80+80)%80);y<viewH;y+=80)for(int x=-((int(cam.x)%80+80)%80);x<viewW;x+=80){renderer.SetDrawColor(39,48,58,255);renderer.DrawRect(x,y,80,80);renderer.SetDrawColor(52,62,71,255);renderer.FillRect(x+4,y+4,3,3);renderer.FillRect(x+73,y+73,3,3);}}
 
+    if (!playtest_) {
+        using namespace EditorUI;
+        auto raw=renderer.Raw();
+        auto zone=[&](SDL_Rect a,const char* name,SDL_Color color){
+            auto r=camForRender.WorldToScreenRect(a);
+            Rect(raw,r,color,false);
+            Rect(raw,{r.x+5,r.y+5,r.w-10,r.h-10},color,false);
+            Text(raw,r.x+18,r.y+18,name,2,color);
+        };
+        zone({80,360,320,440},"01  DEPLOYMENT",{70,130,145,255});
+        zone({440,80,480,320},"02  FIRING RANGE",{155,130,72,255});
+        zone({440,440,480,640},"03  COVER COURSE",{90,125,150,255});
+        zone({1000,80,520,1000},"04  COMBAT ARENA",{150,80,80,255});
+        for(int x=120;x<1480;x+=80){
+            auto a=camForRender.WorldToScreenRect({x,410,32,4});
+            Rect(raw,a,{100,112,120,255});
+        }
+    }
     WorldRender2D::DrawWorldBoundsFrame(renderer, camForRender, viewW, viewH, worldW_, worldH_, thickness);
 
-    // Draw obstacles (world -> screen)
-    renderer.SetDrawColor(60, 60, 60, 255);
-
-    for (const auto& o : obstacles_)
-    {
-        const int ox = static_cast<int>(std::round(o.x - cam.x));
-        const int oy = static_cast<int>(std::round(o.y - cam.y));
-        renderer.DrawRect(ox, oy, o.w, o.h);
-    }
-
-    // Draw dust particles (world -> screen)
+    // Ground layer, then a shared depth queue ordered by ground contact.
+    if(playtest_&&exitZone_.w>0){auto a=camForRender.WorldToScreenRect(exitZone_);EditorUI::Rect(renderer.Raw(),a,{30,135,85,255});EditorUI::Rect(renderer.Raw(),a,{150,255,170,255},false);EditorUI::Text(renderer.Raw(),a.x+8,a.y+a.h/2-4,"EXIT",2);}
     particles_.RenderSquares(renderer, camForRender);
-
-    // Draw targets (world -> screen)
-    targets_.Render(renderer, camForRender);
-
-	// Draw enemies (world -> screen)
-    enemies_.Render(renderer, camForRender);
-
-	// Draw bullets (world -> screen)
-    bullets_.Render(renderer, camForRender);
-
+    targets_.RenderHeals(renderer,camForRender);
+    struct DepthItem { int y; std::function<void()> draw; };
+    std::vector<DepthItem> depth;
+    for (const auto& o : obstacles_) {
+        const int nx=std::max(1,(o.w+20)/40), ny=std::max(1,(o.h+20)/40);
+        for(int j=0;j<ny;++j) for(int i=0;i<nx;++i){
+            int x=o.x+i*o.w/nx,y=o.y+j*o.h/ny;
+            SDL_Rect tile{x,y,o.x+(i+1)*o.w/nx-x,o.y+(j+1)*o.h/ny-y};
+            depth.push_back({tile.y+tile.h,[&,tile]{WallArt::Draw(renderer.Raw(),camForRender.WorldToScreenRect(tile),1,1);}});
+        }
+    }
+    for(const auto& t:targets_.Targets()) if(!t.health.IsDead()) {
+        auto a=t.entity.bounds;
+        depth.push_back({a.y+a.h,[&,a]{PropArt::crate(renderer.Raw(),camForRender.WorldToScreenRect(a));}});
+    }
+    for(const auto& e:enemies_.Enemies()) if(!e.health.IsDead()) {
+        auto a=PropArt::enemyVisual(e.entity.bounds,e.health.maxHp);
+        int hp=e.health.hp,maxHp=e.health.maxHp;
+        depth.push_back({a.y+a.h,[&,a,hp,maxHp]{auto r=camForRender.WorldToScreenRect(a);PropArt::enemy(renderer.Raw(),r);renderer.SetDrawColor(40,40,40,255);renderer.FillRect(r.x,r.y-8,r.w,4);renderer.SetDrawColor(0,220,0,255);renderer.FillRect(r.x,r.y-8,maxHp>0?int(r.w*double(hp)/maxHp):0,4);}});
+    }
+    auto feet=FeetRectWorld();
+    depth.push_back({feet.y+feet.h,[&]{
     // Player screen position (world -> screen, with shake)
     const int screenX = static_cast<int>(std::round(worldPos_.x - cam.x));
     const int screenY = static_cast<int>(std::round(worldPos_.y - cam.y));
@@ -570,8 +598,14 @@ void DemoScene::Render(Renderer& renderer, const EngineContext& ctx)
         );
     }
 
+    }});
+    std::stable_sort(depth.begin(),depth.end(),[](const DepthItem& a,const DepthItem& b){return a.y<b.y;});
+    for(const auto& item:depth) item.draw();
+    bullets_.Render(renderer,camForRender);
+    if(debugDraw_) enemies_.DebugPatrol(renderer,camForRender);
+
     // Debug muzzle points
-    if (drawMuzzleDebug_ && mechUpperLoaded_)
+    if (drawMuzzleDebug_ && debugDraw_ && mechUpperLoaded_)
     {
         const int mechX = static_cast<int>(std::round(worldPos_.x + w_ * 0.5 - mechRenderSize_ * 0.5 - cam.x));
         const int mechY = static_cast<int>(std::round(worldPos_.y + h_ * 0.5 - mechRenderSize_ * 0.5 - cam.y));
@@ -761,6 +795,15 @@ void DemoScene::Render(Renderer& renderer, const EngineContext& ctx)
     renderer.SetDrawColor(220, 70, 70, 255);
     renderer.FillRect(18, 56, static_cast<int>(140 * hpT), 8);
 
+    if(!playtest_){
+        using namespace EditorUI;
+        auto raw=renderer.Raw();
+        int px=std::max(180,viewW-282);
+        Rect(raw,{px,10,272,54},{18,25,33,235});
+        Text(raw,px+10,18,"MECH TEST FACILITY",2,{140,210,225,255});
+        Text(raw,px+10,39,levelWon_?"ALL HOSTILES CLEARED":"HOSTILES: "+std::to_string(enemies_.Enemies().size()),1);
+    }
+    if(playtest_&&clearScreen_){using namespace EditorUI;auto r=renderer.Raw();int x=ctx.logicalW/2-130,y=ctx.logicalH/2;Rect(r,{x-24,y-86,308,180},{24,32,44,255});Rect(r,{x-24,y-86,308,180},{125,218,255,255},false);Text(r,x+24,y-60,"LEVEL CLEAR",3);for(int i=0;i<2;++i){SDL_Rect a{x,y+i*46,260,36};Rect(r,a,Inside(Mouse(r),a)?SDL_Color{33,104,151,255}:SDL_Color{48,65,84,255});Text(r,x+18,a.y+11,i?"BACK TO EDITOR":"RETRY",2);}}
     // DEBUG: prove FillRect works
     // renderer.SetDrawColor(255, 0, 255, 255);
     // renderer.FillRect(10, 10, 80, 40);
@@ -782,8 +825,10 @@ SDL_Rect DemoScene::FeetRectWorld() const
 
 void DemoScene::OnEnter()
 {
+    clearScreen_=false;exitZone_={};
+    dashing_=false; dashTimeLeft_=0; dashCooldownLeft_=0; shakeTimeLeft_=0; playerDamageCooldown_=0;
     Log::Info("DemoScene enter");
-    if (ctx_.window) SDL_SetWindowTitle(ctx_.window, "MiniEngineSDL2 - DEMO");
+    if (ctx_.window) SDL_SetWindowTitle(ctx_.window, playtest_ ? "MiniEngine - Playtest" : "MiniEngineSDL2 - DEMO");
     sheetLoaded_ = false;
 
     if (ctx_.renderer && ctx_.renderer->Raw())
@@ -917,10 +962,35 @@ void DemoScene::OnEnter()
 
     // Try loading a level from file first
     LevelData loadedLevel;
-    const bool levelLoaded = LevelIO::LoadFromFile(GamePaths::PlayableLevel, loadedLevel);
+    bool levelLoaded = false;
+    if (playtest_) levelLoaded = LevelIO::LoadFromFile("editor_playtest.txt", loadedLevel);
+    else {
+        loadedLevel.worldW=1600; loadedLevel.worldH=1200;
+        loadedLevel.playerSpawn={140,500};
+        auto wall=[&](int x,int y,int nx,int ny){
+            for(int j=0;j<ny;++j) for(int i=0;i<nx;++i)
+                loadedLevel.obstacles.push_back({x+i*40,y+j*40,40,40});
+        };
+        // Open passages between the four training sectors.
+        wall(400,80,1,7); wall(400,760,1,9);
+        wall(480,400,9,1); wall(960,80,1,7); wall(960,760,1,9);
+        wall(520,520,5,1); wall(760,640,1,4); wall(480,840,5,1);
+        wall(800,920,3,1); wall(1120,320,5,1); wall(1360,560,1,4);
+        wall(1080,800,4,1);
+        auto crate=[&](int x,int y,int hp){loadedLevel.destructibles.push_back({{x,y,48,48},hp,{}});};
+        crate(540,200,3); crate(680,200,6); crate(820,200,9);
+        crate(540,720,5); crate(840,840,5); crate(1100,480,5); crate(1440,900,8);
+        auto enemy=[&](int x,int y,int hp,SDL_Rect patrol){loadedLevel.enemies.push_back({{x,y,56,56},hp,patrol});};
+        enemy(650,950,15,{440,440,480,640});
+        enemy(1180,200,30,{1000,80,520,320});
+        enemy(1180,600,60,{1000,440,520,300});
+        enemy(1360,960,90,{1000,760,520,320});
+        levelLoaded=true;
+    }
 
     if (levelLoaded)
     {
+        exitZone_=loadedLevel.exitZone;
         worldW_ = loadedLevel.worldW;
         worldH_ = loadedLevel.worldH;
 
@@ -1035,7 +1105,7 @@ void DemoScene::OnEnter()
     navigationGrid_.Build(
         worldW_,
         worldH_,
-        64,
+        10,
         obstacles_,
         28
     );
@@ -1079,7 +1149,7 @@ void DemoScene::OnEnter()
     targets_.Clear();
 
 	// Load destructibles from level file if available, otherwise fallback to test destructibles
-    if (!loadedDestructibles_.empty())
+    if (playtest_ || !loadedDestructibles_.empty())
     {
         for (const auto& d : loadedDestructibles_)
         {
@@ -1103,11 +1173,11 @@ void DemoScene::OnEnter()
     );
 
 	// Load enemies from level file if available, otherwise fallback to test enemies
-    if (!loadedEnemies_.empty())
+    if (playtest_ || !loadedEnemies_.empty())
     {
         for (const auto& e : loadedEnemies_)
         {
-            enemies_.TryAddEnemy(e.rect, e.hp, &obstacles_);
+            enemies_.TryAddEnemy(e.rect, e.hp, &obstacles_, e.patrol);
         }
     }
     else
@@ -1119,19 +1189,13 @@ void DemoScene::OnEnter()
     }
 
     levelWon_ = false;
+    camera_.SetViewSize(ctx_.logicalW,ctx_.logicalH);
+    camera_.FollowTargetInstant(Vec2{worldPos_.x+w_*0.5,worldPos_.y+h_*0.5},worldW_,worldH_);
 }
 
 void DemoScene::ResetDemo()
 {
-    worldPos_ = Vec2{ 10.0, 10.0 };
-
-    playerHealth_.SetMax(100);
-
-    enemies_.Clear();
-
-    enemies_.TryAddEnemy(SDL_Rect{ 800, 900, 56, 56 }, 10, &obstacles_);
-    enemies_.TryAddEnemy(SDL_Rect{ 500, 100, 56, 56 }, 3, &obstacles_);
-    enemies_.TryAddEnemy(SDL_Rect{ 200, 300, 56, 56 }, 3, &obstacles_);
+    OnEnter();
 }
 
 void DemoScene::OnExit()
