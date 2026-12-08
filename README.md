@@ -4,7 +4,7 @@ A lightweight 2D game engine built with C++20 and SDL2, featuring custom engine 
 
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C) ![SDL2](https://img.shields.io/badge/SDL-2-1D6F9D) ![CMake](https://img.shields.io/badge/Build-CMake-064F8C) ![Platform](https://img.shields.io/badge/Platform-Windows-555555)
 
-![MiniEngineSDL2 level editor](screenshots/05_level_editor_test2_overview.png)
+![MiniEngineSDL2 level editor](media/05_level_editor_test2_overview.png)
 
 ## Overview
 
@@ -35,7 +35,7 @@ The application includes two modes:
 - Dash mechanic, camera shake and particle effects
 - Supply crates, enemy health bars and level exit gates
 
-![Sandbox combat](screenshots/02_sandbox_cover_course.png)
+![Sandbox combat](media/02_sandbox_cover_course.png)
 
 ### Enemy AI and navigation
 
@@ -45,7 +45,7 @@ The application includes two modes:
 - Configurable enemy patrol regions and health
 - Debug visualization of walkable and blocked navigation cells
 
-![Navigation grid debug visualization](screenshots/04_debug_navigation_grid.png)
+![Navigation grid debug visualization](media/04_debug_navigation_grid.png)
 
 ### Integrated level editor
 
@@ -56,13 +56,13 @@ The application includes two modes:
 - Level loading, exporting and direct playtesting
 - Plain-text level data shared between the editor and gameplay systems
 
-![Enemy properties and patrol region editing](screenshots/03_level_editor_enemy_zone.png)
+![Enemy properties and patrol region editing](media/03_level_editor_enemy_zone.png)
 
 ### Custom level gameplay
 
 Levels created in the editor can be played directly using the same collision, combat and navigation systems as the sandbox.
 
-![Custom level combat and exit gate](screenshots/06_combat_exit_gate.png)
+![Custom level combat and exit gate](media/06_combat_exit_gate.png)
 
 ## Engine architecture
 
@@ -166,7 +166,7 @@ CMake copies assets and runtime DLLs into the executable directory and also prep
 
 | Main menu | Combat engagement |
 | --- | --- |
-| ![Main menu](screenshots/01_main_menu.png) | ![Mech combat](screenshots/07_combat_engagement.png) |
+| ![Main menu](media/01_main_menu.png) | ![Mech combat](media/07_combat_engagement.png) |
 
 ## Future improvements
 
